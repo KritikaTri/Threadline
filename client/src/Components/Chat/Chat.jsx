@@ -172,6 +172,8 @@ onSubmit = async e => {
 
     // Update local state to include the new message
     const newChat = {
+      id: crypto.randomUUID(),
+      timestamp: Math.floor(Date.now() / 1000),
       from: this.state.username,
       to: this.state.to,
       message: message,
