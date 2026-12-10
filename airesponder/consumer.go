@@ -1,8 +1,10 @@
 // Package airesponder consumes chat messages from the existing Kafka chat
 // topic, retrieves relevant context (Weaviate similarity search + recent
-// conversation history), and streams an LLM completion for each one,
-// logging the streamed chunks to the console. It does not persist or reply
-// back to the client; see consumer_test.go/README for scope.
+// conversation history), and streams an LLM completion for each one. The
+// completed reply is delivered back to the sender through the same path
+// normal chat messages use (Kafka chat topic + RabbitMQ per-user queue
+// consumed by their live WebSocket connection). See consumer_test.go/README
+// for scope.
 package airesponder
 
 import (
@@ -11,6 +13,9 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/IBM/sarama"
@@ -28,14 +33,25 @@ import (
 // "user_event_group".
 const GroupID = "ai_responder_group"
 
+// fallbackReply is sent when every retry attempt against the LLM provider
+// fails. rateLimitedReply is sent instead of calling the LLM at all when a
+// user is over their per-minute request budget.
+const (
+	fallbackReply    = "Sorry, I'm having trouble generating a response right now. Please try again in a bit."
+	rateLimitedReply = "You're sending AI requests a bit too fast. Please wait a moment and try again."
+)
+
 // contextBuilder lets tests substitute a fake in place of *retrieval.Retriever.
 type contextBuilder interface {
 	BuildContext(ctx context.Context, db *gorm.DB, chat *models.Chat) ([]llm.Message, error)
 }
 
 type consumer struct {
-	provider  llm.LLMProvider
-	retriever contextBuilder
+	provider     llm.LLMProvider
+	providerName string
+	retriever    contextBuilder
+	limiter      rateLimiter
+	deliverer    replyDeliverer
 }
 
 func (consumer) Setup(sarama.ConsumerGroupSession) error   { return nil }
@@ -73,13 +89,32 @@ func decodeChatMessage(value []byte) (*models.Chat, error) {
 	return chatEvent.ChatMsg, nil
 }
 
-// shouldRespond skips empty messages and the chatbot's own replies so they
-// don't trigger another generation.
+// shouldRespond skips empty messages and the chatbot's/this service's own
+// replies so they don't trigger another generation (the AI's reply is
+// itself persisted via the chat topic, which this consumer also reads).
 func shouldRespond(chat *models.Chat) bool {
-	return chat.Msg != "" && chat.From != chatbot.ChatbotUsername
+	return chat.Msg != "" && chat.From != chatbot.ChatbotUsername && chat.From != AIUsername
 }
 
 func (c consumer) respond(ctx context.Context, chat *models.Chat) {
+	start := time.Now()
+
+	allowed := true
+	if c.limiter != nil {
+		var err error
+		allowed, err = c.limiter.Allow(ctx, chat.From)
+		if err != nil {
+			log.Printf("ai-responder: rate limit check failed for %s, allowing request: %v", chat.From, err)
+			allowed = true
+		}
+	}
+	if !allowed {
+		log.Printf("ai-responder: %s is rate limited, skipping LLM call", chat.From)
+		c.deliver(chat.From, rateLimitedReply)
+		logRequest(requestLog{user: chat.From, provider: c.providerName, rateLimited: true, latency: time.Since(start)})
+		return
+	}
+
 	messages, err := c.retriever.BuildContext(ctx, database.DB, chat)
 	if err != nil {
 		// Retrieval is best-effort: fall back to the raw message rather than
@@ -88,28 +123,39 @@ func (c consumer) respond(ctx context.Context, chat *models.Chat) {
 		messages = []llm.Message{{Role: "user", Content: chat.Msg}}
 	}
 
-	chunks, err := c.provider.StreamCompletion(ctx, messages)
+	reply, attempts, err := generateWithRetry(ctx, c.provider, messages)
+	latency := time.Since(start)
 	if err != nil {
-		log.Printf("ai-responder: failed to start completion for message from %s: %v", chat.From, err)
+		log.Printf("ai-responder: all %d attempt(s) failed for message from %s: %v", attempts, chat.From, err)
+		c.deliver(chat.From, fallbackReply)
+		logRequest(requestLog{user: chat.From, provider: c.providerName, attempts: attempts, latency: latency, success: false, err: err})
 		return
 	}
-	log.Printf("ai-responder: streaming response for message from %s", chat.From)
-	for chunk := range chunks {
-		log.Print(chunk)
+
+	c.deliver(chat.From, reply)
+	logRequest(requestLog{user: chat.From, provider: c.providerName, attempts: attempts, latency: latency, tokens: estimateTokens(reply), success: true})
+}
+
+func (c consumer) deliver(toUsername, text string) {
+	if c.deliverer == nil {
+		return
 	}
+	c.deliverer.Deliver(toUsername, text)
 }
 
 // StartConsumer builds the configured LLM provider and retriever, then
-// consumes chat messages from Kafka, logging streamed completions to the
-// console. It blocks, matching kafka.StartKafkaConsumer's existing
-// convention. If required configuration is missing, it logs that and
-// returns without starting, leaving the rest of the backend unaffected.
+// consumes chat messages from Kafka, streaming a completion for each one
+// back to the sender over their existing WebSocket connection. It blocks,
+// matching kafka.StartKafkaConsumer's existing convention. If required
+// configuration is missing, it logs that and returns without starting,
+// leaving the rest of the backend unaffected.
 func StartConsumer() {
 	provider, err := llm.NewProviderFromEnv(llm.Options{})
 	if err != nil {
 		log.Printf("ai-responder: not starting: %v", err)
 		return
 	}
+	providerName := strings.ToLower(strings.TrimSpace(os.Getenv("LLM_PROVIDER")))
 
 	httpClient := &http.Client{Timeout: 30 * time.Second}
 	retriever, err := retrieval.NewRetrieverFromEnv(httpClient)
@@ -136,11 +182,29 @@ func StartConsumer() {
 	}
 	defer consumerGroup.Close()
 
-	handler := consumer{provider: provider, retriever: retriever}
+	redisClient := connectRedis()
+	handler := consumer{
+		provider:     provider,
+		providerName: providerName,
+		retriever:    retriever,
+		limiter:      newRedisRateLimiter(redisClient, rateLimitFromEnv()),
+		deliverer:    queueDeliverer{redisClient: redisClient},
+	}
 	for {
 		if err := consumerGroup.Consume(ctx, []string{kafka.ChatTopic}, handler); err != nil {
 			log.Printf("ai-responder: consumer error: %v", err)
 			return
 		}
 	}
+}
+
+// rateLimitFromEnv allows overriding the default per-user, per-minute AI
+// request budget via AI_RESPONDER_RATE_LIMIT_PER_MINUTE.
+func rateLimitFromEnv() int {
+	if value := os.Getenv("AI_RESPONDER_RATE_LIMIT_PER_MINUTE"); value != "" {
+		if parsed, err := strconv.Atoi(value); err == nil && parsed > 0 {
+			return parsed
+		}
+	}
+	return defaultRateLimitPerMinute
 }

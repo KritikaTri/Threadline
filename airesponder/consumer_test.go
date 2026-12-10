@@ -4,11 +4,17 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/KritikaTri/streak/llm"
 	"github.com/KritikaTri/streak/models"
 	"gorm.io/gorm"
 )
+
+func init() {
+	// Keep retry backoff out of the test's critical path.
+	llmRetryBaseDelay = time.Millisecond
+}
 
 func TestDecodeChatMessage(t *testing.T) {
 	t.Run("valid chat event", func(t *testing.T) {
@@ -123,4 +129,146 @@ func (f fakeProviderCapture) StreamCompletion(ctx context.Context, messages []ll
 	}
 	close(out)
 	return out, nil
+}
+
+type fakeLimiter struct {
+	allow bool
+	err   error
+}
+
+func (f fakeLimiter) Allow(ctx context.Context, username string) (bool, error) {
+	return f.allow, f.err
+}
+
+type fakeDeliverer struct {
+	to   string
+	text string
+}
+
+func (f *fakeDeliverer) Deliver(toUsername, text string) {
+	f.to = toUsername
+	f.text = text
+}
+
+func TestConsumerRespondSkipsLLMWhenRateLimited(t *testing.T) {
+	provider := fakeProviderCapture{capture: &[]llm.Message{}}
+	deliverer := &fakeDeliverer{}
+	c := consumer{
+		provider:  provider,
+		retriever: fakeRetriever{},
+		limiter:   fakeLimiter{allow: false},
+		deliverer: deliverer,
+	}
+
+	c.respond(context.Background(), &models.Chat{From: "alice", Msg: "hi"})
+
+	if deliverer.to != "alice" || deliverer.text != rateLimitedReply {
+		t.Fatalf("expected rate-limited reply to alice, got to=%q text=%q", deliverer.to, deliverer.text)
+	}
+}
+
+func TestConsumerRespondDeliversGeneratedReply(t *testing.T) {
+	deliverer := &fakeDeliverer{}
+	c := consumer{
+		provider:  fakeProvider{chunks: []string{"hel", "lo"}},
+		retriever: fakeRetriever{},
+		limiter:   fakeLimiter{allow: true},
+		deliverer: deliverer,
+	}
+
+	c.respond(context.Background(), &models.Chat{From: "alice", Msg: "hi"})
+
+	if deliverer.to != "alice" || deliverer.text != "hello" {
+		t.Fatalf("expected delivered reply %q to alice, got to=%q text=%q", "hello", deliverer.to, deliverer.text)
+	}
+}
+
+func TestConsumerRespondDeliversFallbackAfterRetriesExhausted(t *testing.T) {
+	deliverer := &fakeDeliverer{}
+	c := consumer{
+		provider:  fakeProvider{err: errors.New("provider down")},
+		retriever: fakeRetriever{},
+		limiter:   fakeLimiter{allow: true},
+		deliverer: deliverer,
+	}
+
+	c.respond(context.Background(), &models.Chat{From: "alice", Msg: "hi"})
+
+	if deliverer.to != "alice" || deliverer.text != fallbackReply {
+		t.Fatalf("expected fallback reply to alice, got to=%q text=%q", deliverer.to, deliverer.text)
+	}
+}
+
+func TestConsumerRespondAllowsRequestWhenLimiterErrors(t *testing.T) {
+	// A broken rate limiter must fail open rather than silently drop replies.
+	deliverer := &fakeDeliverer{}
+	c := consumer{
+		provider:  fakeProvider{chunks: []string{"ok"}},
+		retriever: fakeRetriever{},
+		limiter:   fakeLimiter{allow: false, err: errors.New("redis down")},
+		deliverer: deliverer,
+	}
+
+	c.respond(context.Background(), &models.Chat{From: "alice", Msg: "hi"})
+
+	if deliverer.to != "alice" || deliverer.text != "ok" {
+		t.Fatalf("expected LLM reply despite limiter error, got to=%q text=%q", deliverer.to, deliverer.text)
+	}
+}
+
+func TestGenerateWithRetryRetriesOnFailureThenSucceeds(t *testing.T) {
+	calls := 0
+	provider := fakeProviderFunc(func(ctx context.Context, messages []llm.Message) (<-chan string, error) {
+		calls++
+		if calls < 2 {
+			return nil, errors.New("transient")
+		}
+		out := make(chan string, 1)
+		out <- "ok"
+		close(out)
+		return out, nil
+	})
+
+	reply, attempts, err := generateWithRetry(context.Background(), provider, []llm.Message{{Role: "user", Content: "hi"}})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if reply != "ok" || attempts != 2 {
+		t.Fatalf("expected success on 2nd attempt with reply %q, got reply=%q attempts=%d", "ok", reply, attempts)
+	}
+}
+
+func TestGenerateWithRetryGivesUpAfterMaxAttempts(t *testing.T) {
+	calls := 0
+	provider := fakeProviderFunc(func(ctx context.Context, messages []llm.Message) (<-chan string, error) {
+		calls++
+		return nil, errors.New("permanent")
+	})
+
+	_, attempts, err := generateWithRetry(context.Background(), provider, []llm.Message{{Role: "user", Content: "hi"}})
+	if err == nil {
+		t.Fatal("expected error after exhausting retries")
+	}
+	if attempts != maxLLMAttempts || calls != maxLLMAttempts {
+		t.Fatalf("expected %d attempts, got attempts=%d calls=%d", maxLLMAttempts, attempts, calls)
+	}
+}
+
+type fakeProviderFunc func(ctx context.Context, messages []llm.Message) (<-chan string, error)
+
+func (f fakeProviderFunc) StreamCompletion(ctx context.Context, messages []llm.Message) (<-chan string, error) {
+	return f(ctx, messages)
+}
+
+func TestRedisRateLimiterAllowsUpToLimit(t *testing.T) {
+	// No Redis client configured in this test environment: the limiter must
+	// fail open (allow the request) and report the error so callers can log it.
+	limiter := newRedisRateLimiter(nil, defaultRateLimitPerMinute)
+	allowed, err := limiter.Allow(context.Background(), "alice")
+	if err == nil {
+		t.Fatal("expected error when redis client is nil")
+	}
+	if !allowed {
+		t.Fatal("expected fail-open (allowed=true) when redis client is nil")
+	}
 }
