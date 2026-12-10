@@ -33,6 +33,9 @@ func StartHttpServer() {
 		AllowCredentials: true,
 	}))
 
+	app.Use(metricsMiddleware)
+	registerMetricsRoute(app)
+
 	port := "3000"
 	setupRoutes(app)
 	log.Println("Starting HTTP Server on port", port)
