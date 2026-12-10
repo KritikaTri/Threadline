@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/KritikaTri/streak/channels"
+	"github.com/KritikaTri/streak/chatbot"
 	"github.com/KritikaTri/streak/online"
 
 	"github.com/KritikaTri/streak/kafka"
@@ -19,16 +20,18 @@ import (
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/websocket/v2"
+	"github.com/google/uuid"
 	"github.com/rabbitmq/amqp091-go"
 )
 
 type Client struct {
-	Conn            *websocket.Conn
-	Username        string
-	cancel          context.CancelFunc      // for cancelling the goroutine
-	consumeCancel   context.CancelFunc      // for canceling the consume goroutine
-	consumerChannel <-chan amqp091.Delivery // Channel for consuming messages
-	ConsumerTag     string
+	Conn                *websocket.Conn
+	Username            string
+	cancel              context.CancelFunc      // for cancelling the goroutine
+	consumeCancel       context.CancelFunc      // for canceling the consume goroutine
+	consumerChannel     <-chan amqp091.Delivery // Channel for consuming messages
+	ConsumerTag         string
+	DialogFlowSessionID string
 }
 
 type Message struct {
@@ -69,8 +72,9 @@ func ServeWS(c *fiber.Ctx) error {
 			// Create a context for canceling the goroutine
 			ctx, cancel := context.WithCancel(context.Background())
 			client := &Client{
-				Conn:   conn,
-				cancel: cancel,
+				Conn:                conn,
+				cancel:              cancel,
+				DialogFlowSessionID: uuid.NewString(),
 			}
 
 			clients.Lock()
@@ -241,8 +245,29 @@ func receiveMessages(ctx context.Context, client *Client) {
 
 			recieverUsername := c.To
 
-			// Irrespective of whether user is online or not, send the message to RabbitMQ
-			deliverMessageToUser(recieverUsername, &c)
+			if recieverUsername == chatbot.ChatbotUsername {
+				response, err := chatbot.ChatbotHandler(c.Msg, client.DialogFlowSessionID)
+				if err != nil {
+					log.Printf("ChatBot request failed: %v", err)
+					response = "Sorry, ChatBot is currently unavailable. Please try again later."
+				}
+				reply := models.Chat{
+					From:      chatbot.ChatbotUsername,
+					To:        client.Username,
+					Msg:       response,
+					Timestamp: time.Now().Unix(),
+				}
+				replyEvent := models.ChatEvent{
+					Type:    kafka.ChatMsgType,
+					ChatMsg: &reply,
+				}
+				if err := kafka.ProduceEventToKafka(kafka.ChatTopic, replyEvent); err != nil {
+					log.Printf("Failed to produce bot reply: %v", err)
+				}
+				deliverMessageToUser(client.Username, &reply)
+			} else {
+				deliverMessageToUser(recieverUsername, &c)
+			}
 
 		} else if m.Type == "file" {
 

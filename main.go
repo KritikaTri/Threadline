@@ -4,6 +4,8 @@ import (
 	"log"
 	"sync"
 
+	"github.com/KritikaTri/streak/airesponder"
+	"github.com/KritikaTri/streak/chatbot"
 	"github.com/KritikaTri/streak/database"
 	"github.com/KritikaTri/streak/httpserver"
 	"github.com/KritikaTri/streak/kafka"
@@ -12,9 +14,12 @@ import (
 
 func main() {
 	database.Connect()
+	if err := chatbot.CreateChatBotUser(); err != nil {
+		log.Printf("Could not create ChatBot user: %v", err)
+	}
 
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(4)
 
 	go func() {
 		// Decrement the counter when this goroutine completes
@@ -31,6 +36,11 @@ func main() {
 	go func() {
 		defer wg.Done()
 		kafka.StartKafkaConsumer()
+	}()
+
+	go func() {
+		defer wg.Done()
+		airesponder.StartConsumer()
 	}()
 
 	// go func() {

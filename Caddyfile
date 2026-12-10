@@ -1,0 +1,5 @@
+:80 {
+    @api path /api/*
+    reverse_proxy @api go-app:3000
+    reverse_proxy frontend:4000
+}
