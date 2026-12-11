@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Box, Text, VStack } from '@chakra-ui/react';
+import { WS_URL } from '../api';
 
 const ActivityPage = () => {
   const [activities, setActivities] = useState([]);
 
   useEffect(() => {
-    const ws = new WebSocket('ws://localhost:3001/ws');
+    const ws = new WebSocket(WS_URL);
 
     ws.onmessage = (event) => {
       const message = JSON.parse(event.data);

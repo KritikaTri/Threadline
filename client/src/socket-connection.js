@@ -1,6 +1,8 @@
+import { WS_URL } from './api';
+
 class SocketConnection {
   constructor() {
-    this.socket = new WebSocket(`ws://localhost:3001/ws`);
+    this.socket = new WebSocket(WS_URL);
   }
 
   connect = cb => {

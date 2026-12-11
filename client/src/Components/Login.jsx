@@ -137,6 +137,7 @@ import {
 
 import { Navigate } from 'react-router-dom';
 import { EditIcon } from '@chakra-ui/icons';
+import { API_BASE_URL } from '../api';
 
 class Login extends Component {
   constructor(props) {
@@ -146,7 +147,7 @@ class Login extends Component {
       password: '',
       message: '',
       isInvalid: false,
-      endpoint: 'http://localhost:3000/api/login',
+      endpoint: `${API_BASE_URL}/login`,
       redirect: false,
       redirectTo: '/chat?u=',
     };

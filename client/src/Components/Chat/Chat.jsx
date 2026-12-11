@@ -3,6 +3,7 @@ import React, { Component } from 'react';
 import axios from 'axios';
 
 import SocketConnection from '../../socket-connection';
+import { API_BASE_URL } from '../../api';
 
 import {
   Container,
@@ -36,7 +37,7 @@ class Chat extends Component {
       message: '',
       to: '',
       isInvalid: false,
-      endpoint: 'http://localhost:3000/api',
+      endpoint: API_BASE_URL,
       contact: '',
       contacts: [],
       renderContactList: [],
@@ -213,7 +214,7 @@ onSubmit = async e => {
 
   fetchChatHistory = async (u1 = 'user1', u2 = 'user2') => {
     const res = await axios.get(
-      `http://localhost:3000/api/chat-history?u1=${u1}&u2=${u2}`, { withCredentials: true }
+      `${API_BASE_URL}/chat-history?u1=${u1}&u2=${u2}`, { withCredentials: true }
     );
 
     console.log(res.data);

@@ -15,6 +15,7 @@ import {
 
 import { EditIcon } from '@chakra-ui/icons';
 import { Navigate } from 'react-router-dom';
+import { API_BASE_URL } from '../api';
 
 class Register extends Component {
   constructor(props) {
@@ -24,7 +25,7 @@ class Register extends Component {
       password: '',
       message: '',
       isInvalid: false,
-      endpoint: 'http://localhost:3000/api/register',
+      endpoint: `${API_BASE_URL}/register`,
       redirect: false,
       redirectTo: '/chat?u=',
     };
