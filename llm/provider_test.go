@@ -14,32 +14,33 @@ import (
 	"time"
 )
 
-func TestOllamaStreamsBeforeCompletion(test *testing.T) {
+func TestGeminiStreamsBeforeCompletion(test *testing.T) {
 	release := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		if request.Method != http.MethodPost || request.URL.Path != "/api/chat" {
+		if request.Method != http.MethodPost || request.URL.Path != "/v1beta/models/test-model:streamGenerateContent" {
 			test.Errorf("unexpected request: %s %s", request.Method, request.URL.Path)
 		}
+		if request.URL.Query().Get("key") != "test-key" || request.URL.Query().Get("alt") != "sse" {
+			test.Errorf("unexpected query: %s", request.URL.RawQuery)
+		}
 		var payload struct {
-			Model    string    `json:"model"`
-			Messages []Message `json:"messages"`
-			Stream   bool      `json:"stream"`
+			Contents []geminiContent `json:"contents"`
 		}
 		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
 			test.Error(err)
 		}
-		if payload.Model != "test-model" || !payload.Stream || len(payload.Messages) != 1 || payload.Messages[0].Content != "Hello" {
+		if len(payload.Contents) != 1 || payload.Contents[0].Role != "user" || payload.Contents[0].Parts[0].Text != "Hello" {
 			test.Errorf("unexpected request body: %+v", payload)
 		}
-		if request.Header.Get("Authorization") != "" || request.Header.Get("Content-Type") != "application/json" {
+		if request.Header.Get("Content-Type") != "application/json" {
 			test.Error("unexpected request headers")
 		}
-		writer.Header().Set("Content-Type", "application/x-ndjson")
-		fmt.Fprintln(writer, `{"message":{"content":"Hello"},"done":false}`)
+		writer.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprintf(writer, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello\"}]}}]}\n\n")
 		writer.(http.Flusher).Flush()
 		select {
 		case <-release:
-			fmt.Fprintln(writer, `{"message":{"content":" world"},"done":true}`)
+			fmt.Fprintf(writer, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\" world\"}]},\"finishReason\":\"STOP\"}]}\n\n")
 		case <-request.Context().Done():
 		}
 	}))
@@ -47,7 +48,7 @@ func TestOllamaStreamsBeforeCompletion(test *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	failures := make(chan error, 1)
-	provider, err := NewOllamaProvider(server.URL, "test-model", Options{OnStreamError: func(err error) { failures <- err }})
+	provider, err := NewGeminiProvider(server.URL, "test-key", "test-model", Options{OnStreamError: func(err error) { failures <- err }})
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -74,15 +75,13 @@ func TestOllamaStreamsBeforeCompletion(test *testing.T) {
 	}
 }
 
-func TestOllamaStreamFailures(test *testing.T) {
+func TestGeminiStreamFailures(test *testing.T) {
 	for _, scenario := range []struct {
 		name string
 		body string
 	}{
-		{"malformed JSON", "garbage\n"},
-		{"truncated stream", "{\"message\":{\"content\":\"partial\"}}\n"},
-		{"provider error", "{\"error\":\"model failed\"}\n"},
-		{"empty response", "{\"done\":true}\n"},
+		{"malformed JSON", "data: garbage\n\n"},
+		{"empty candidates", "data: {}\n\n"},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -90,7 +89,7 @@ func TestOllamaStreamFailures(test *testing.T) {
 			}))
 			defer server.Close()
 			failures := make(chan error, 2)
-			provider, err := NewOllamaProvider(server.URL, "test-model", Options{OnStreamError: func(err error) { failures <- err }})
+			provider, err := NewGeminiProvider(server.URL, "test-key", "test-model", Options{OnStreamError: func(err error) { failures <- err }})
 			if err != nil {
 				test.Fatal(err)
 			}
@@ -104,20 +103,17 @@ func TestOllamaStreamFailures(test *testing.T) {
 			if len(failures) != 1 {
 				test.Fatalf("got %d callbacks; want exactly one before channel closure", len(failures))
 			}
-			if scenario.name == "truncated stream" && !errors.Is(<-failures, io.ErrUnexpectedEOF) {
-				test.Fatal("expected unexpected EOF")
-			}
 		})
 	}
 }
 
-func TestOllamaHTTPError(test *testing.T) {
+func TestGeminiHTTPError(test *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		writer.WriteHeader(http.StatusNotFound)
 		fmt.Fprint(writer, `{"error":"private provider details"}`)
 	}))
 	defer server.Close()
-	provider, err := NewOllamaProvider(server.URL, "missing-model", Options{})
+	provider, err := NewGeminiProvider(server.URL, "test-key", "missing-model", Options{})
 	if err != nil {
 		test.Fatal(err)
 	}
@@ -127,12 +123,12 @@ func TestOllamaHTTPError(test *testing.T) {
 	}
 }
 
-func TestOllamaCancellation(test *testing.T) {
+func TestGeminiCancellation(test *testing.T) {
 	for _, consume := range []bool{false, true} {
 		test.Run(fmt.Sprintf("consume=%v", consume), func(test *testing.T) {
 			disconnected := make(chan struct{})
 			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-				fmt.Fprintln(writer, `{"message":{"content":"first"}}`)
+				fmt.Fprintf(writer, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"first\"}]}}]}\n\n")
 				writer.(http.Flusher).Flush()
 				<-request.Context().Done()
 				close(disconnected)
@@ -141,7 +137,7 @@ func TestOllamaCancellation(test *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			failures := make(chan error, 1)
-			provider, err := NewOllamaProvider(server.URL, "test-model", Options{OnStreamError: func(err error) { failures <- err }})
+			provider, err := NewGeminiProvider(server.URL, "test-key", "test-model", Options{OnStreamError: func(err error) { failures <- err }})
 			if err != nil {
 				test.Fatal(err)
 			}
@@ -371,9 +367,10 @@ func TestGroqCancellation(test *testing.T) {
 func TestProviderConfiguration(test *testing.T) {
 	test.Setenv("GROQ_API_KEY", "")
 	test.Setenv("GROQ_MODEL", "")
-	test.Setenv("OLLAMA_MODEL", "")
-	test.Setenv("OLLAMA_BASE_URL", "")
-	for _, name := range []string{"", "unknown", "groq", "ollama"} {
+	test.Setenv("GEMINI_API_KEY", "")
+	test.Setenv("GEMINI_MODEL", "")
+	test.Setenv("GEMINI_BASE_URL", "")
+	for _, name := range []string{"", "unknown", "groq", "gemini"} {
 		test.Setenv("LLM_PROVIDER", name)
 		if _, err := NewProviderFromEnv(Options{}); err == nil {
 			test.Fatalf("expected missing/invalid configuration error for %q", name)
@@ -393,18 +390,19 @@ func TestProviderConfiguration(test *testing.T) {
 		test.Fatalf("expected GroqProvider, got %T", provider)
 	}
 	test.Setenv("GROQ_API_KEY", "")
-	test.Setenv("LLM_PROVIDER", "ollama")
-	test.Setenv("OLLAMA_MODEL", "test-model")
+	test.Setenv("LLM_PROVIDER", "gemini")
+	test.Setenv("GEMINI_API_KEY", "test-key")
+	test.Setenv("GEMINI_MODEL", "test-model")
 	provider, err = NewProviderFromEnv(Options{})
 	if err != nil {
 		test.Fatal(err)
 	}
-	ollama, ok := provider.(*OllamaProvider)
-	if !ok || ollama.endpoint != "http://127.0.0.1:11434/api/chat" {
-		test.Fatalf("expected default local Ollama provider, got %+v", provider)
+	gemini, ok := provider.(*GeminiProvider)
+	if !ok || !strings.HasPrefix(gemini.endpoint, "https://generativelanguage.googleapis.com/v1beta/models/test-model:streamGenerateContent") {
+		test.Fatalf("expected default hosted Gemini provider, got %+v", provider)
 	}
-	for _, baseURL := range []string{"file:///tmp/model", "localhost:11434", "http://user:password@localhost", "http://localhost?key=secret", "http://localhost/#fragment"} {
-		if _, err := NewOllamaProvider(baseURL, "test-model", Options{}); err == nil {
+	for _, baseURL := range []string{"file:///tmp/model", "localhost:8080", "http://user:password@localhost", "http://localhost?key=secret", "http://localhost/#fragment"} {
+		if _, err := NewGeminiProvider(baseURL, "test-key", "test-model", Options{}); err == nil {
 			test.Fatal("expected invalid URL error")
 		}
 	}

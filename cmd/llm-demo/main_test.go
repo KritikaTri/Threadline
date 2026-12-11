@@ -16,19 +16,21 @@ func TestDemoStreamingOutput(test *testing.T) {
 		ending  string
 		wantErr bool
 	}{
-		{"complete", `{"message":{"content":" world"},"done":true}`, false},
-		{"partial failure", `{"error":"model failed"}`, true},
+		{"complete", "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\" world\"}]},\"finishReason\":\"STOP\"}]}\n\n", false},
+		{"partial failure", "data: garbage\n\n", true},
 	} {
 		test.Run(scenario.name, func(test *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-				fmt.Fprintln(writer, `{"message":{"content":"Hello"}}`)
+				writer.Header().Set("Content-Type", "text/event-stream")
+				fmt.Fprint(writer, "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hello\"}]}}]}\n\n")
 				writer.(http.Flusher).Flush()
-				fmt.Fprintln(writer, scenario.ending)
+				fmt.Fprint(writer, scenario.ending)
 			}))
 			defer server.Close()
-			test.Setenv("LLM_PROVIDER", "ollama")
-			test.Setenv("OLLAMA_MODEL", "test-model")
-			test.Setenv("OLLAMA_BASE_URL", server.URL)
+			test.Setenv("LLM_PROVIDER", "gemini")
+			test.Setenv("GEMINI_API_KEY", "test-key")
+			test.Setenv("GEMINI_MODEL", "test-model")
+			test.Setenv("GEMINI_BASE_URL", server.URL)
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
 			var output bytes.Buffer

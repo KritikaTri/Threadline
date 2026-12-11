@@ -17,7 +17,7 @@ import (
 const className = "ChatMessage"
 
 // WeaviateStore talks to Weaviate's REST/GraphQL API directly, matching
-// this repo's existing preference (see llm.OllamaProvider) for plain HTTP
+// this repo's existing preference (see llm.GroqProvider) for plain HTTP
 // over a generated SDK.
 type WeaviateStore struct {
 	baseURL    string

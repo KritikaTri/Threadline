@@ -15,13 +15,14 @@ const (
 // NewRetrieverFromEnv builds a Retriever from environment variables; there
 // is no default/fallback for required settings, matching llm.NewProviderFromEnv.
 //
-//	OLLAMA_EMBED_MODEL      required; a local Ollama embedding model
-//	OLLAMA_EMBED_BASE_URL   optional; defaults to http://127.0.0.1:11434
+//	GEMINI_API_KEY          required
+//	GEMINI_EMBED_MODEL      required; e.g. text-embedding-004
+//	GEMINI_EMBED_BASE_URL   optional; defaults to https://generativelanguage.googleapis.com
 //	WEAVIATE_BASE_URL       optional; defaults to http://127.0.0.1:8080
 //	AI_RESPONDER_HISTORY_LIMIT  optional positive integer; defaults to 6
 //	AI_RESPONDER_TOKEN_BUDGET   optional positive integer; defaults to 2000
 func NewRetrieverFromEnv(httpClient *http.Client) (*Retriever, error) {
-	embedder, err := NewOllamaEmbedder(os.Getenv("OLLAMA_EMBED_BASE_URL"), os.Getenv("OLLAMA_EMBED_MODEL"), httpClient)
+	embedder, err := NewGeminiEmbedder(os.Getenv("GEMINI_EMBED_BASE_URL"), os.Getenv("GEMINI_API_KEY"), os.Getenv("GEMINI_EMBED_MODEL"), httpClient)
 	if err != nil {
 		return nil, err
 	}

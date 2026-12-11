@@ -24,20 +24,23 @@ Constructors can also be used directly with explicit settings.
 
 | Variable | Purpose |
 | --- | --- |
-| `LLM_PROVIDER` | Required: `groq` or `ollama` |
+| `LLM_PROVIDER` | Required: `groq` or `gemini` |
 | `GROQ_API_KEY` | Required only for Groq; never put it in frontend code or Git |
 | `GROQ_MODEL` | Required only for Groq; use a model available to your account |
-| `OLLAMA_MODEL` | Required only for Ollama; use an already installed local model |
-| `OLLAMA_BASE_URL` | Optional; defaults to `http://127.0.0.1:11434` |
+| `GEMINI_API_KEY` | Required only for Gemini; never put it in frontend code or Git |
+| `GEMINI_MODEL` | Required only for Gemini; e.g. `gemini-1.5-flash` |
+| `GEMINI_BASE_URL` | Optional; defaults to `https://generativelanguage.googleapis.com` |
 
 Groq uses `https://api.groq.com/openai/v1/chat/completions`, bearer authentication,
 and SSE through the pinned `github.com/sashabaranov/go-openai` client. Prompts are
 sent to Groq; account quotas and usage charges apply according to your plan.
 There are no automatic retries or provider switches.
 
-Ollama uses native `POST /api/chat` with `stream: true` and incremental JSON
-decoding. Run Ollama locally and install a suitable model separately; this code
-does not install Ollama, download models, or require an Ollama API key.
+Gemini uses native `POST /v1beta/models/{model}:streamGenerateContent?alt=sse`
+with an API-key query parameter and incremental SSE decoding. Both providers are
+hosted APIs; neither needs a locally running server, so either can be deployed
+outside your own machine. Prompts are sent to Google; account quotas and usage
+charges apply according to your plan.
 
 ## Console demo
 
@@ -48,7 +51,7 @@ locally, never in a tracked file or a command containing the literal secret.
 ```sh
 LLM_PROVIDER=groq GROQ_MODEL=YOUR_GROQ_MODEL go run ./cmd/llm-demo -prompt "Hello"
 
-LLM_PROVIDER=ollama OLLAMA_MODEL=YOUR_INSTALLED_MODEL go run ./cmd/llm-demo -prompt "Hello"
+LLM_PROVIDER=gemini GEMINI_MODEL=YOUR_GEMINI_MODEL go run ./cmd/llm-demo -prompt "Hello"
 ```
 
 Replace the model placeholders with actual available model names. The project
@@ -76,8 +79,8 @@ precede an error and should not be treated as a complete response.
   two-minute total timeout; a supplied `Options.HTTPClient` can override it.
   The demo uses its context deadline instead, so `-timeout` controls the limit.
 - Groq requires a `stop` finish reason; length/content-filter/tool-call finishes
-  are reported as errors. Ollama requires `done: true`. Premature EOF and empty
-  text completions are errors rather than silent successes.
+  are reported as errors. Gemini requires a non-empty `finishReason`. Premature
+  EOF and empty text completions are errors rather than silent successes.
 
 ## Tests
 
@@ -89,4 +92,4 @@ GOTOOLCHAIN=go1.25.5 go build -o /tmp/streak-llm-demo ./cmd/llm-demo
 Tests use local HTTP mocks, not paid APIs. They verify incremental delivery,
 request shape, configuration, HTTP errors, malformed/truncated streams, callback
 delivery, cancellation, and demo output. Live model verification additionally
-requires your own Groq configuration or running local Ollama with a model.
+requires your own Groq or Gemini API key.
