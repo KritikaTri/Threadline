@@ -48,6 +48,7 @@ class Chat extends Component {
       file: null,
       fileUrl: '',
       selectedContact: '',
+      selectedFileName: '',
     };
   }
 
@@ -113,69 +114,54 @@ class Chat extends Component {
   };
 
   onFileChange = event => {
-    this.setState({ file: event.target.files[0] });
+    const file = event.target.files[0];
+    this.setState({ file, selectedFileName: file ? file.name : '' });
   };
 
 onSubmit = async e => {
-  if (e.charCode === 0 && e.code === 'Enter') {
-    e.preventDefault();
+  const isEnterKey = e.type === 'keydown' && e.code === 'Enter';
+  const isClick = e.type === 'click';
+  if (!isEnterKey && !isClick) return;
 
-    let fileUrl = '';
-    let message = this.state.message;
+  e.preventDefault();
 
-    if (this.state.file) {
-      // Upload the file to S3
-      const formData = new FormData();
-      formData.append('file', this.state.file);
-      formData.append('sender', this.state.username);
-      formData.append('receiver', this.state.to);
+  let fileUrl = '';
+  const message = this.state.message;
 
-      try {
-        const response = await axios.post(
-          `${this.state.endpoint}/upload`,
-          formData,
-          {
-            headers: {
-              'Content-Type': 'multipart/form-data',
-            },
-            withCredentials: true, // This should be part of the same configuration object
-          }
-        );
+  if (this.state.file) {
+    // Upload the file to S3
+    const formData = new FormData();
+    formData.append('file', this.state.file);
+    formData.append('sender', this.state.username);
+    formData.append('receiver', this.state.to);
 
-        console.log("response is: ", response);
-        console.log("fileurl is : ", response.data.fileUrl);
-        fileUrl = response.data.fileUrl;
+    try {
+      const response = await axios.post(
+        `${this.state.endpoint}/upload`,
+        formData,
+        {
+          headers: {
+            'Content-Type': 'multipart/form-data',
+          },
+          withCredentials: true, // This should be part of the same configuration object
+        }
+      );
 
-        // Update the message to include the file URL
-        message = `File URL is: ${fileUrl}`;
-      } catch (error) {
-        console.error('Error uploading file:', error);
-        return;
-      }
+      console.log("response is: ", response);
+      console.log("fileurl is : ", response.data.fileUrl);
+      fileUrl = response.data.fileUrl;
+    } catch (error) {
+      console.error('Error uploading file:', error);
+      return;
     }
+  }
 
-    console.log("Message is : ", message);
+  console.log("Message is : ", message);
 
-    // Construct the message object after determining the message content
-    const msg = {
-      type: 'message',
-      chat: {
-        from: this.state.username,
-        to: this.state.to,
-        message: message,
-        file_url: fileUrl,
-        file_name: this.state.file ? this.state.file.name : '',
-        file_size: this.state.file ? this.state.file.size : 0,
-        file_type: this.state.file ? this.state.file.type : '',
-      },
-    };
-
-    this.state.socketConn.sendMsg(msg);
-
-    // Update local state to include the new message
-    const newChat = {
-      id: crypto.randomUUID(),
-      timestamp: Math.floor(Date.now() / 1000),
+  // Construct the message object after determining the message content
+  const msg = {
+    type: 'message',
+    chat: {
       from: this.state.username,
       to: this.state.to,
       message: message,
@@ -183,20 +169,37 @@ onSubmit = async e => {
       file_name: this.state.file ? this.state.file.name : '',
       file_size: this.state.file ? this.state.file.size : 0,
       file_type: this.state.file ? this.state.file.type : '',
-    };
+    },
+  };
 
-    this.setState(
-      prevState => ({
-        chats: [...prevState.chats, newChat],
-        message: '',
-        file: null,
-        fileUrl: ''
-      }),
-      () => {
-        this.renderChatHistory(this.state.username, this.state.chats);
-      }
-    );
-  }
+  this.state.socketConn.sendMsg(msg);
+
+  // Update local state to include the new message
+  const newChat = {
+    id: crypto.randomUUID(),
+    timestamp: Math.floor(Date.now() / 1000),
+    from: this.state.username,
+    to: this.state.to,
+    message: message,
+    file_url: fileUrl,
+    file_name: this.state.file ? this.state.file.name : '',
+    file_size: this.state.file ? this.state.file.size : 0,
+    file_type: this.state.file ? this.state.file.type : '',
+  };
+
+  this.setState(
+    prevState => ({
+      chats: [...prevState.chats, newChat],
+      message: '',
+      file: null,
+      fileUrl: '',
+      selectedFileName: '',
+    }),
+    () => {
+      this.renderChatHistory(this.state.username, this.state.chats);
+      document.getElementById('file-upload').value = '';
+    }
+  );
 };
 
 
@@ -374,11 +377,14 @@ onSubmit = async e => {
 
 render() {
   return (
-    <Container>
-      <p style={{ textAlign: 'right', paddingBottom: '10px' }}>
-        {this.state.username}
-      </p>
-      <Container paddingBottom={2}>
+    <Box bg="gray.900" color="white" minHeight="100vh" p={5}>
+      <Flex justify="space-between" align="center" mb={4}>
+        <Text color="purple.300" fontWeight="bold">
+          {this.state.username}
+        </Text>
+      </Flex>
+
+      <Container paddingBottom={2} maxW="container.lg" px={0}>
         <Box>
           <FormControl isInvalid={this.state.isInvalid}>
             <InputGroup size="md">
@@ -392,7 +398,7 @@ render() {
               />
               <InputRightElement width="6rem">
                 <Button
-                  colorScheme={'teal'}
+                  colorScheme={'purple'}
                   h="2rem"
                   size="lg"
                   variant="solid"
@@ -411,49 +417,52 @@ render() {
           </FormControl>
         </Box>
       </Container>
-      <Tabs>
+
+      <Tabs colorScheme="purple">
         <TabList>
           <Tab>Chat</Tab>
           <Tab>Activity</Tab>
         </TabList>
         <TabPanels>
-          <TabPanel>
-            <Flex>
+          <TabPanel px={0}>
+            <Flex borderRadius="xl" overflow="hidden" boxShadow="xl" h={'32rem'}>
               <Box
                 textAlign={'left'}
-                overflowY={'scroll'}
-                flex="1"
-                h={'32rem'}
-                borderWidth={1}
-                borderRightWidth={0}
-                borderRadius={'xl'}
+                overflowY={'auto'}
+                w={{ base: '100%', md: '300px' }}
+                flexShrink={0}
+                bg="gray.800"
+                borderRightWidth={1}
+                borderColor="gray.700"
+                display={{ base: this.state.to ? 'none' : 'block', md: 'block' }}
               >
                 {this.state.renderContactList}
               </Box>
 
-              <Box flex="2">
-                <Container
-                  borderWidth={1}
-                  borderLeftWidth={0}
-                  borderBottomWidth={0}
-                  borderRadius={'xl'}
-                  textAlign={'right'}
-                  h={'25rem'}
+              <Flex
+                direction="column"
+                flex="1"
+                bg="gray.800"
+                display={{ base: this.state.to ? 'flex' : 'none', md: 'flex' }}
+              >
+                <Box
+                  flex="1"
                   padding={2}
-                  overflowY={'scroll'}
+                  overflowY={'auto'}
                   display="flex"
                   flexDirection={'column-reverse'}
                 >
                   {this.state.chatHistory}
-                </Container>
+                </Box>
 
-                <Box flex="1">
+                <Box p={4} bg="gray.700">
                   {this.state.to !== '' ? (
-                    <FormControl onKeyDown={this.onSubmit} onSubmit={this.onSubmit}>
+                    <FormControl onKeyDown={this.onSubmit}>
                       <Textarea
-                        type="submit"
-                        borderWidth={1}
-                        borderRadius={'xl'}
+                        bg="gray.600"
+                        color="white"
+                        border="none"
+                        borderRadius="xl"
                         minH={'7rem'}
                         placeholder="Aur Sunao... Press enter to send..."
                         size="lg"
@@ -461,33 +470,55 @@ render() {
                         name="message"
                         value={this.state.message}
                         onChange={this.onChange}
+                        _placeholder={{ color: 'gray.400' }}
                       />
-                      <Input type="file" name="file" onChange={this.onFileChange} />
+                      <Flex justify="space-between" align="center" mt={2} flexWrap="wrap" gap={2}>
+                        <Flex align="center" gap={2}>
+                          <Input
+                            type="file"
+                            name="file"
+                            onChange={this.onFileChange}
+                            hidden
+                            id="file-upload"
+                          />
+                          <Button as="label" htmlFor="file-upload" colorScheme="purple" size="sm" cursor="pointer">
+                            Attach File
+                          </Button>
+                          {this.state.selectedFileName && (
+                            <Text fontSize="sm" color="gray.400">
+                              {this.state.selectedFileName}
+                            </Text>
+                          )}
+                        </Flex>
+                        <Button colorScheme="purple" size="sm" onClick={this.onSubmit}>
+                          Send
+                        </Button>
+                      </Flex>
                     </FormControl>
                   ) : (
                     <Text color="gray.400">Select a contact to start chatting</Text>
                   )}
                 </Box>
-              </Box>
+              </Flex>
             </Flex>
           </TabPanel>
           <TabPanel>
-            <Box p={4}>
-              <VStack spacing={4} align="stretch">
-                {this.state.activities.map((activity, index) => (
-                  <Box key={index} p={4} borderWidth="1px" borderRadius="lg">
-                    <Text>{activity.username}</Text>
-                    <Text>{activity.action}</Text>
-                    <Text>{new Date(activity.timestamp * 1000).toLocaleString()}</Text>
-                    <Text>{activity.details}</Text>
-                  </Box>
-                ))}
-              </VStack>
-            </Box>
+            <VStack spacing={4} align="stretch">
+              {this.state.activities.map((activity, index) => (
+                <Box key={index} p={4} bg="gray.800" borderRadius="lg">
+                  <Text>{activity.username}</Text>
+                  <Text>{activity.action}</Text>
+                  <Text fontSize="sm" color="gray.400">
+                    {new Date(activity.timestamp * 1000).toLocaleString()}
+                  </Text>
+                  <Text>{activity.details}</Text>
+                </Box>
+              ))}
+            </VStack>
           </TabPanel>
         </TabPanels>
       </Tabs>
-    </Container>
+    </Box>
   );
 }
 }

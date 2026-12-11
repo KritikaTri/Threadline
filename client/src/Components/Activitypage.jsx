@@ -21,13 +21,13 @@ const ActivityPage = () => {
   }, []);
 
   return (
-    <Box p={4}>
+    <Box p={4} bg="gray.900" color="white" minHeight="100vh">
       <VStack spacing={4} align="stretch">
         {activities.map((activity, index) => (
-          <Box key={index} p={4} borderWidth="1px" borderRadius="lg">
+          <Box key={index} p={4} bg="gray.800" borderRadius="lg">
             <Text>{activity.username}</Text>
             <Text>{activity.action}</Text>
-            <Text>{new Date(activity.timestamp * 1000).toLocaleString()}</Text>
+            <Text fontSize="sm" color="gray.400">{new Date(activity.timestamp * 1000).toLocaleString()}</Text>
             <Text>{activity.details}</Text>
           </Box>
         ))}

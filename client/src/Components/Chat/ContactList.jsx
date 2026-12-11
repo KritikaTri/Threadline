@@ -23,13 +23,13 @@ const ContactList = (contacts, sendMessage, selectedContact) => {
           bg={isSelected ? 'purple.600' : undefined}
           onClick={() => sendMessage(c.username)}
         >
-          <Text color={isSelected ? 'white' : undefined}> {c.username} </Text>
-          <Text as={'sub'} fontSize="xs" color={isSelected ? 'gray.200' : undefined}>
+          <Text color={isSelected ? 'white' : 'gray.100'}> {c.username} </Text>
+          <Text as={'sub'} fontSize="xs" color={isSelected ? 'gray.200' : 'gray.400'}>
             {' '}
             {ts.toDateString()}{' '}
           </Text>
         </Box>
-        <Divider></Divider>
+        <Divider borderColor="gray.600"></Divider>
       </div>
     );
   });

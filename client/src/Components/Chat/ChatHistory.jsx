@@ -1,6 +1,7 @@
 import React from 'react';
 
-import { Text, Box, Container } from '@chakra-ui/react';
+import { Text, Box, Container, Flex, Icon, Link } from '@chakra-ui/react';
+import { FaFileDownload } from 'react-icons/fa';
 import './Chat.css';
 
 const ChatHistory = (currentUser, chats) => {
@@ -32,8 +33,16 @@ const ChatHistory = (currentUser, chats) => {
         bg={bgcolor}
         borderRadius={20}
       >
-        <Text> {m.message} </Text>
-        <Text as={'sub'} fontSize="xs">
+        {m.message && <Text color="white"> {m.message} </Text>}
+        {m.file_url && (
+          <Flex align="center" justify={m.from === currentUser ? 'flex-end' : 'flex-start'} mt={1}>
+            <Link href={m.file_url} download={m.file_name} isExternal color="white">
+              <Icon as={FaFileDownload} mr={2} />
+              {m.file_name || 'Download file'}
+            </Link>
+          </Flex>
+        )}
+        <Text as={'sub'} fontSize="xs" color="whiteAlpha.800">
           {' '}
           {ts.toUTCString()}{' '}
         </Text>
