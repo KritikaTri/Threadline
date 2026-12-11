@@ -46,7 +46,8 @@ class Chat extends Component {
       activities: [],
       msgs: [],
       file: null,
-      fileUrl: ''
+      fileUrl: '',
+      selectedContact: '',
     };
   }
 
@@ -207,8 +208,9 @@ onSubmit = async e => {
     );
     console.log(res.data);
     if (res.data['data'] !== undefined) {
-      this.setState({ contacts: res.data.data }); // add all contacts to the contacts array
-      this.renderContactList(res.data.data);
+      this.setState({ contacts: res.data.data }, () => {
+        this.renderContactList(this.state.contacts); // add all contacts to the contacts array
+      });
     }
   };
 
@@ -259,14 +261,16 @@ onSubmit = async e => {
   };
 
   renderContactList = contacts => {
-    const renderContactList = ContactList(contacts, this.sendMessageTo);
+    const renderContactList = ContactList(contacts, this.sendMessageTo, this.state.selectedContact);
 
     this.setState({ renderContactList });
   };
 
   sendMessageTo = to => {
-    this.setState({ to });
-    this.fetchChatHistory(this.state.username, to);
+    this.setState({ to, selectedContact: to }, () => {
+      this.renderContactList(this.state.contacts);
+      this.fetchChatHistory(this.state.username, to);
+    });
   };
 
 //   render() {
@@ -444,22 +448,25 @@ render() {
                 </Container>
 
                 <Box flex="1">
-                  <FormControl onKeyDown={this.onSubmit} onSubmit={this.onSubmit}>
-                    <Textarea
-                      type="submit"
-                      borderWidth={1}
-                      borderRadius={'xl'}
-                      minH={'7rem'}
-                      placeholder="Aur Sunao... Press enter to send..."
-                      size="lg"
-                      resize={'none'}
-                      name="message"
-                      value={this.state.message}
-                      onChange={this.onChange}
-                      isDisabled={this.state.to === ''}
-                    />
-                    <Input type="file" name="file" onChange={this.onFileChange} />
-                  </FormControl>
+                  {this.state.to !== '' ? (
+                    <FormControl onKeyDown={this.onSubmit} onSubmit={this.onSubmit}>
+                      <Textarea
+                        type="submit"
+                        borderWidth={1}
+                        borderRadius={'xl'}
+                        minH={'7rem'}
+                        placeholder="Aur Sunao... Press enter to send..."
+                        size="lg"
+                        resize={'none'}
+                        name="message"
+                        value={this.state.message}
+                        onChange={this.onChange}
+                      />
+                      <Input type="file" name="file" onChange={this.onFileChange} />
+                    </FormControl>
+                  ) : (
+                    <Text color="gray.400">Select a contact to start chatting</Text>
+                  )}
                 </Box>
               </Box>
             </Flex>

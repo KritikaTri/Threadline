@@ -2,9 +2,10 @@ import React from 'react';
 
 import { Text, Box, Divider } from '@chakra-ui/react';
 
-const ContactList = (contacts, sendMessage) => {
+const ContactList = (contacts, sendMessage, selectedContact) => {
   const contactList = contacts.map(c => {
     const ts = new Date(c.last_activity * 1000);
+    const isSelected = c.username === selectedContact;
 
     return (
       <div key={c.username}>
@@ -19,10 +20,11 @@ const ContactList = (contacts, sendMessage) => {
           borderRadius={20}
           borderColor="-moz-initial"
           borderBottomColor={'whiteAlpha.500'}
+          bg={isSelected ? 'purple.600' : undefined}
           onClick={() => sendMessage(c.username)}
         >
-          <Text> {c.username} </Text>
-          <Text as={'sub'} fontSize="xs">
+          <Text color={isSelected ? 'white' : undefined}> {c.username} </Text>
+          <Text as={'sub'} fontSize="xs" color={isSelected ? 'gray.200' : undefined}>
             {' '}
             {ts.toDateString()}{' '}
           </Text>
