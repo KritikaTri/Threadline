@@ -3,10 +3,11 @@ import React from 'react';
 import { Box, Text, Link, IconButton, Center, VStack, HStack } from '@chakra-ui/react';
 import { FaGithub, FaStar } from 'react-icons/fa';
 import { MdFavorite } from 'react-icons/md';
+import { SiGo } from 'react-icons/si';
 
 function Footer() {
   return (
-    <Box bg="gray.900" py={8} color="white" borderTop="1px" borderColor="gray.700">
+    <Box bg="gray.900" py={10} color="white" borderTop="1px" borderColor="gray.700">
       <Center>
         <VStack spacing={4}>
           <Text fontSize="lg" fontWeight="bold">
@@ -25,9 +26,10 @@ function Footer() {
               <Text fontSize="sm">Star the project</Text>
             </HStack>
           </Link>
-          <Text fontSize="sm" color="gray.500">
-            Powered by Golang
-          </Text>
+          <HStack spacing={2} color="gray.500">
+            <Box as={SiGo} boxSize="14px" />
+            <Text fontSize="sm">Powered by Golang</Text>
+          </HStack>
         </VStack>
       </Center>
     </Box>
