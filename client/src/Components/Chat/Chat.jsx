@@ -276,105 +276,6 @@ onSubmit = async e => {
     });
   };
 
-//   render() {
-//     return (
-//       <Container>
-//         <p style={{ textAlign: 'right', paddingBottom: '10px' }}>
-//           {this.state.username}
-//         </p>
-//         <Container paddingBottom={2}>
-//           <Box>
-//             <FormControl isInvalid={this.state.isInvalid}>
-//               <InputGroup size="md">
-//                 <Input
-//                   variant="flushed"
-//                   type="text"
-//                   placeholder="Add Contact"
-//                   name="contact"
-//                   value={this.state.contact}
-//                   onChange={this.onChange}
-//                 />
-//                 <InputRightElement width="6rem">
-//                   <Button
-//                     colorScheme={'teal'}
-//                     h="2rem"
-//                     size="lg"
-//                     variant="solid"
-//                     type="submit"
-//                     onClick={this.addContact}
-//                   >
-//                     Add
-//                   </Button>
-//                 </InputRightElement>
-//               </InputGroup>
-//               {!this.state.isContactInvalid ? (
-//                 ''
-//               ) : (
-//                 <FormErrorMessage>contact does not exist</FormErrorMessage>
-//               )}
-//             </FormControl>
-//           </Box>
-//         </Container>
-//         <Flex>
-//           <Box
-//             textAlign={'left'}
-//             overflowY={'scroll'}
-//             flex="1"
-//             h={'32rem'}
-//             borderWidth={1}
-//             borderRightWidth={0}
-//             borderRadius={'xl'}
-//           >
-//             {this.state.renderContactList}
-//           </Box>
-
-//           <Box flex="2">
-//             <Container
-//               borderWidth={1}
-//               borderLeftWidth={0}
-//               borderBottomWidth={0}
-//               borderRadius={'xl'}
-//               textAlign={'right'}
-//               h={'25rem'}
-//               padding={2}
-//               overflowY={'scroll'}
-//               display="flex"
-//               flexDirection={'column-reverse'}
-//             >
-//               {this.state.chatHistory}
-//             </Container>
-
-//             <Box flex="1">
-//               <FormControl onKeyDown={this.onSubmit} onSubmit={this.onSubmit}>
-//                 <Textarea
-//                   type="submit"
-//                   borderWidth={1}
-//                   borderRadius={'xl'}
-//                   minH={'7rem'}
-//                   placeholder="Aur Sunao... Press enter to send..."
-//                   size="lg"
-//                   resize={'none'}
-//                   name="message"
-//                   value={this.state.message}
-//                   onChange={this.onChange}
-//                   isDisabled={this.state.to === ''}
-//                 />
-//                 <Input
-//                   type="file"
-//                   name="file"
-//                   onChange={this.onFileChange}
-//                 />
-//               </FormControl>
-//             </Box>
-//           </Box>
-//         </Flex>
-//       </Container>
-//     );
-//   }
-// }
-
-// export default Chat;
-
 render() {
   return (
     <Box bg="gray.900" color="white" minHeight="100vh" p={5}>
@@ -425,7 +326,7 @@ render() {
         </TabList>
         <TabPanels>
           <TabPanel px={0}>
-            <Flex borderRadius="xl" overflow="hidden" boxShadow="xl" h={'32rem'}>
+            <Flex borderRadius="xl" overflow="hidden" boxShadow="xl" h="calc(100vh - 230px)">
               <Box
                 textAlign={'left'}
                 overflowY={'auto'}
@@ -496,7 +397,9 @@ render() {
                       </Flex>
                     </FormControl>
                   ) : (
-                    <Text color="gray.400">Select a contact to start chatting</Text>
+                    <Flex justify="center" align="center" h="100%">
+                      <Text color="gray.400">Select a contact to start chatting</Text>
+                    </Flex>
                   )}
                 </Box>
               </Flex>
