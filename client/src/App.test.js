@@ -8,7 +8,7 @@ test('renders registration and login links', () => {
   render(<App />);
   expect(screen.getByRole('link', { name: /register/i })).toHaveAttribute('href', '/register');
   expect(screen.getByRole('link', { name: /^login$/i })).toHaveAttribute('href', '/login');
-  expect(screen.getByRole('link', { name: 'Kritika Tripathi' })).toHaveAttribute('href', 'https://github.com/KritikaTri');
+  expect(screen.getByRole('link', { name: 'Star the project on GitHub' })).toHaveAttribute('href', 'https://github.com/KritikaTri/Threadline');
 });
 
 test.each([

@@ -1,19 +1,34 @@
 import React from 'react';
 
-import { Box, Heading, Center } from '@chakra-ui/react';
+import { Box, Text, Link, IconButton, Center, VStack, HStack } from '@chakra-ui/react';
+import { FaGithub, FaStar } from 'react-icons/fa';
+import { MdFavorite } from 'react-icons/md';
 
 function Footer() {
   return (
-    <Box padding={8}>
+    <Box bg="gray.900" py={8} color="white" borderTop="1px" borderColor="gray.700">
       <Center>
-        <Heading size="sm">Powered by Golang</Heading>
-      </Center>
-      <Center>
-        <Heading fontStyle={'italic'} size="sm" paddingTop={2}>
-          <a href="https://github.com/KritikaTri" rel="noreferrer" target={'_blank'}>
-            Kritika Tripathi
-          </a>
-        </Heading>
+        <VStack spacing={4}>
+          <Text fontSize="lg" fontWeight="bold">
+            Made with <Box as={MdFavorite} color="red.500" display="inline" boxSize="20px" /> by Kritika Tripathi
+          </Text>
+          <Link href="https://github.com/KritikaTri/Threadline" isExternal aria-label="Star the project on GitHub">
+            <HStack spacing={2}>
+              <IconButton
+                aria-label="GitHub"
+                icon={<FaGithub size="20px" />}
+                variant="ghost"
+                color="gray.300"
+                _hover={{ color: 'white' }}
+              />
+              <Box as={FaStar} color="yellow.400" boxSize="16px" />
+              <Text fontSize="sm">Star the project</Text>
+            </HStack>
+          </Link>
+          <Text fontSize="sm" color="gray.500">
+            Powered by Golang
+          </Text>
+        </VStack>
       </Center>
     </Box>
   );

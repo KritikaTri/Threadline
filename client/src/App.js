@@ -1,7 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 
-import { ChakraProvider, Box } from '@chakra-ui/react';
+import { ChakraProvider, Box, Flex } from '@chakra-ui/react';
 import theme from './theme';
 import { ColorModeSwitcher } from './ColorModeSwitcher';
 
@@ -20,19 +20,21 @@ function App() {
       <Box textAlign="right">
         <ColorModeSwitcher justifySelf="flex-end" />
       </Box>
-      <Box textAlign="center" fontSize="xl">
+      <Flex direction="column" minH="100vh" textAlign="center" fontSize="xl">
         <BrowserRouter>
           <Header></Header>
-          <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route path="/register" element={<Register />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/chat" element={<Chat />} />
-            <Route path="/activity" element={<ActivityPage/>} />
-          </Routes>
+          <Box flex="1">
+            <Routes>
+              <Route path="/" element={<Landing />} />
+              <Route path="/register" element={<Register />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/chat" element={<Chat />} />
+              <Route path="/activity" element={<ActivityPage/>} />
+            </Routes>
+          </Box>
           <Footer></Footer>
         </BrowserRouter>
-      </Box>
+      </Flex>
     </ChakraProvider>
   );
 }

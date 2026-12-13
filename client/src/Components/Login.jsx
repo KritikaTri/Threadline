@@ -187,8 +187,8 @@ class Login extends Component {
     }
 
     return (
-      <Container marginBlockStart={10} textAlign={'left'} maxW="2xl">
-        <Box borderRadius="lg" padding={10} borderWidth="2px">
+      <Container marginBlockStart={{ base: 5, md: 10 }} textAlign={'left'} maxW={{ base: '90%', sm: '2xl' }} padding={4}>
+        <Box borderRadius="lg" padding={{ base: 6, md: 10 }} borderWidth="2px">
           <form onSubmit={this.onSubmit}>
             <Stack spacing={5}>
               <FormControl isInvalid={this.state.isInvalid}>
