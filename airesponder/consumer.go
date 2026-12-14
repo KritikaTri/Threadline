@@ -170,7 +170,7 @@ func StartConsumer() {
 		return
 	}
 
-	brokers := []string{"localhost:9092"}
+	brokers := kafka.BrokersFromEnv()
 	config := sarama.NewConfig()
 	config.Consumer.Group.Rebalance.Strategy = sarama.NewBalanceStrategyRoundRobin()
 	config.Consumer.Offsets.Initial = sarama.OffsetOldest

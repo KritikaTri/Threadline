@@ -1,6 +1,6 @@
 # Streak
 
-This is scalable chat website built using Golang, designed to provide real-time messaging, file sharing, semantic search, and AI chatbot functionalities. The application is containerized using Docker Compose and deployed on Google Cloud Platform (GCP). 
+This is scalable chat website built using Golang, designed to provide real-time messaging, file sharing, semantic search, and AI chatbot functionalities. The application is containerized using Docker Compose for local development.
 
 
 ## Architecture
@@ -19,7 +19,7 @@ This is scalable chat website built using Golang, designed to provide real-time 
 - **Message Persistence**: Kafka is used for writing messages to the database, ensuring reliable and scalable message persistence.
 - **Semantic Search**: Weaviate is integrated to enable semantic search in chat history, enhancing user experience.
 - **File Sharing**: AWS Go SDK is used to enable file sharing between users using S3 buckets.
-- **AI Chatbot**: Integrated with Dialogflow and Gemini to provide AI-driven chat functionalities.
+- **AI Chatbot**: Integrated with Gemini (or Groq) and retrieval-augmented context from chat history, to provide AI-driven chat functionalities.
 - **Monitoring**: Prometheus and Grafana are used for monitoring and visualizing metrics.
 - **Reverse Proxy**: Caddy is used as a reverse proxy to forward incoming requests to different services.
 
@@ -32,9 +32,8 @@ This is scalable chat website built using Golang, designed to provide real-time 
 - **Message Persistence**: Kafka
 - **Semantic Search**: Weaviate
 - **File Storage**: AWS S3 (using their Go SDK)
-- **AI Chatbot**: Dialogflow ((using their Go SDK), Gemini
+- **AI Chatbot**: Gemini, Groq
 - **Containerization**: Docker Compose
-- **Deployment**: Google Cloud Platform (GCP)
 - **Monitoring**: Prometheus, Grafana
 - **Reverse Proxy**: Caddy
 
