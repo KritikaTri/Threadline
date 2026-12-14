@@ -39,7 +39,15 @@ class Register extends Component {
 
   // on change of input, set the value to the message state
   onChange = event => {
-    this.setState({ [event.target.name]: event.target.value });
+    const { name, value } = event.target;
+    if (name === 'username') {
+      if (/[^a-zA-Z0-9]/.test(value)) {
+        this.setState({ message: 'Username cannot contain special characters', isInvalid: true });
+        return;
+      }
+      this.setState({ isInvalid: false, message: '' });
+    }
+    this.setState({ [name]: value });
   };
 
   togglePasswordVisibility = () => {
@@ -48,6 +56,11 @@ class Register extends Component {
 
   onSubmit = async e => {
     e.preventDefault();
+
+    if (/[^a-zA-Z0-9]/.test(this.state.username)) {
+      this.setState({ message: 'Username cannot contain special characters', isInvalid: true });
+      return;
+    }
 
     try {
       const res = await axios.post(this.state.endpoint, {
@@ -89,7 +102,7 @@ class Register extends Component {
                     <FormLabel color="gray.300">Username</FormLabel>
                     <Input
                       type="text"
-                      placeholder="Username"
+                      placeholder="Username (letters and numbers only)"
                       name="username"
                       value={this.state.username}
                       onChange={this.onChange}
