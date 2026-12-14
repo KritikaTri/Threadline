@@ -41,6 +41,8 @@ services:
       - POSTGRES_PASSWORD=mysecretpassword
     ports:
       - "127.0.0.1:5432:5432"
+    volumes:
+      - ${HOME}/data/pgdata:/var/lib/postgresql/data
 
   redis-db:
     image:  redis
@@ -52,6 +54,9 @@ services:
     hostname: rabbitmq
     ports:
       - "127.0.0.1:5672:5672"
+    volumes:
+      - ${HOME}/data/rabbitmq/data/:/var/lib/rabbitmq
+      - ${HOME}/data/rabbitmq/log/:/var/log/rabbitmq
     restart: always
 
   weaviate:
@@ -63,6 +68,8 @@ services:
       PERSISTENCE_DATA_PATH: '/var/lib/weaviate'
       DEFAULT_VECTORIZER_MODULE: 'none'
       CLUSTER_HOSTNAME: 'node1'
+    volumes:
+      - ${HOME}/data/weaviate:/var/lib/weaviate
     ports:
       - "127.0.0.1:8080:8080"
 
