@@ -89,11 +89,14 @@ func decodeChatMessage(value []byte) (*models.Chat, error) {
 	return chatEvent.ChatMsg, nil
 }
 
-// shouldRespond skips empty messages and the chatbot's/this service's own
-// replies so they don't trigger another generation (the AI's reply is
-// itself persisted via the chat topic, which this consumer also reads).
+// shouldRespond triggers a reply only for non-empty messages addressed
+// directly to the AI assistant contact (see AIUsername), so the AI doesn't
+// reply to every message exchanged between two human users; it also skips
+// the chatbot's/this service's own replies so they don't trigger another
+// generation (the AI's reply is itself persisted via the chat topic, which
+// this consumer also reads).
 func shouldRespond(chat *models.Chat) bool {
-	return chat.Msg != "" && chat.From != chatbot.ChatbotUsername && chat.From != AIUsername
+	return chat.Msg != "" && chat.To == AIUsername && chat.From != chatbot.ChatbotUsername && chat.From != AIUsername
 }
 
 func (c consumer) respond(ctx context.Context, chat *models.Chat) {

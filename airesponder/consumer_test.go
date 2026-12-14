@@ -52,9 +52,11 @@ func TestShouldRespond(t *testing.T) {
 		chat *models.Chat
 		want bool
 	}{
-		{"normal user message", &models.Chat{From: "alice", Msg: "hi"}, true},
-		{"empty message", &models.Chat{From: "alice", Msg: ""}, false},
-		{"chatbot's own reply", &models.Chat{From: "ChatBot", Msg: "hello"}, false},
+		{"message addressed to the AI assistant", &models.Chat{From: "alice", To: AIUsername, Msg: "hi"}, true},
+		{"message to another human user", &models.Chat{From: "alice", To: "bob", Msg: "hi"}, false},
+		{"empty message to the AI assistant", &models.Chat{From: "alice", To: AIUsername, Msg: ""}, false},
+		{"chatbot's own reply", &models.Chat{From: "ChatBot", To: AIUsername, Msg: "hello"}, false},
+		{"the AI's own reply", &models.Chat{From: AIUsername, To: "alice", Msg: "hello"}, false},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

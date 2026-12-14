@@ -17,6 +17,9 @@ func main() {
 	if err := chatbot.CreateChatBotUser(); err != nil {
 		log.Printf("Could not create ChatBot user: %v", err)
 	}
+	if err := airesponder.CreateAIUser(); err != nil {
+		log.Printf("Could not create AI assistant user: %v", err)
+	}
 
 	var wg sync.WaitGroup
 	wg.Add(4)
