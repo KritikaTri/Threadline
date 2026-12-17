@@ -89,23 +89,36 @@ kubectl -n threadline port-forward svc/caddy 8081:80
 - **Drain a worker**: `kubectl drain <worker-node> --ignore-daemonsets --delete-emptydir-data`
   and watch pods reschedule onto the remaining nodes.
 
-## Not verified yet
+## Verified
 
-This sandbox doesn't have `kind`, `kubectl`, or `kubeconform` installed, so
-the following have **not** actually been run or tested, only written from
-reading the existing `docker-compose.yml`/`Caddyfile`/`.env.example` and
-reasoning about the app's behavior:
+All of the following have since been run end-to-end on a real `kind`
+cluster (1 control-plane + 2 workers) and are confirmed working:
 
-- Creating the kind cluster.
-- Building/loading the images and `kubectl apply -k k8s/overlays/kind`.
-- Whether every env var and probe actually gets the app healthy end to end
-  (in particular: the Kafka `KAFKA_ADVERTISED_LISTENERS` value, and the
-  `wait-for-dependencies` initContainer's hostnames/ports).
-- Any of the "things to try" commands above.
+- Cluster creation, image build/load, and `kubectl apply -k k8s/overlays/kind`
+  bringing up all 9 components healthy.
+- Two-user chat end to end: register/login via `http://localhost:8081`,
+  real-time delivery over WebSocket, and Kafka-backed persistence to
+  Postgres (confirmed via go-app logs showing each message produced to
+  `chat_topic`, consumed, and saved to the DB).
+- **Postgres persistence**: deleting `postgres-0` and waiting for it to
+  come back Ready preserves all chat history (PVC-backed).
+- **RabbitMQ persistence gap (found, not yet fixed)**: `msgqueue.Publish`
+  doesn't set `DeliveryMode: amqp.Persistent`, so a message queued for an
+  offline user is lost if `rabbitmq-0` is deleted/restarted before they
+  reconnect. Chat history is unaffected since it's served from Postgres,
+  but the "live delivery to an offline user" queue is not actually durable.
+- **Rolling update**: `kubectl set image deploy/go-app go-app=<new-tag>`
+  completes with zero failed requests (verified via a concurrent curl
+  loop against `/api/`), and `kubectl rollout undo` correctly restores the
+  previous image.
+- **RabbitMQ probe tuning**: the default 1s exec-probe timeout
+  (`rabbitmq-diagnostics -q ping`) was too aggressive for a
+  resource-constrained local cluster and caused a restart/crash-loop
+  cascade into go-app (whose RabbitMQ reconnect logic exits fatally on a
+  failed attempt). Fixed with a `startupProbe` and a longer liveness
+  timeout in `k8s/base/rabbitmq.yaml`; the readiness probe still uses the
+  default 1s timeout and may need the same treatment if it keeps flapping
+  under load.
 
-What **was** verified: all YAML files parse (`yaml.safe_load_all`), and the
-only actual Go code change (the two health endpoints) has passing unit
-tests (`go test ./httpserver/...`) and a clean `go vet ./httpserver/...`.
-
-If you install `kind`/`kubectl` and something doesn't come up, start with
+If something doesn't come up, start with
 `kubectl -n threadline describe pod <pod>` and `kubectl -n threadline logs <pod>`.
