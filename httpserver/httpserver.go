@@ -33,6 +33,10 @@ func StartHttpServer() {
 		AllowCredentials: true,
 	}))
 
+	// Probe routes are registered before metricsMiddleware so kubelet's
+	// liveness/readiness traffic doesn't pollute the request metrics.
+	registerHealthRoutes(app)
+
 	app.Use(metricsMiddleware)
 	registerMetricsRoute(app)
 

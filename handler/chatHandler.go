@@ -5,6 +5,8 @@ import (
 	"log"
 	"net/http"
 
+	"github.com/KritikaTri/streak/airesponder"
+	"github.com/KritikaTri/streak/chatbot"
 	"github.com/KritikaTri/streak/database"
 	"github.com/KritikaTri/streak/models"
 	"github.com/gofiber/fiber/v2"
@@ -88,7 +90,7 @@ func ContactHandler(c *fiber.Ctx) error {
 	username := c.Query("username")
 	log.Println(username)
 
-	allUsers, err := GetContacts()
+	allUsers, err := GetContacts(username)
 	if err != nil {
 		log.Println("Error 3")
 		c.Status(http.StatusInternalServerError)
@@ -121,11 +123,11 @@ func ActivityHandler(c *fiber.Ctx) error {
 	})
 }
 
-// function to get the latest 10 actiities
+// function to get the latest 30 activities
 func GetActivities() (activities []models.ActivityEvent, err error) {
 
 	var results []models.ActivityEvent
-	err = database.DB.Order("timestamp desc").Limit(10).Find(&results).Error
+	err = database.DB.Order("timestamp desc").Limit(30).Find(&results).Error
 	if err != nil {
 		return nil, err
 	}
@@ -167,11 +169,16 @@ func GetAllChats(u1 string, u2 string) ([]models.Chat, error) {
 
 }
 
-func GetContacts() ([]models.User, error) {
+func GetContacts(requestingUsername string) ([]models.User, error) {
 
 	var allUsers []models.User
 
-	result := database.DB.Select("username", "last_activity").Find(&allUsers)
+	// AIAssistant and ChatBot are system accounts with their own dedicated
+	// shortcuts, and you shouldn't see yourself in your own contact list.
+	result := database.DB.
+		Select("username", "last_activity").
+		Where("username NOT IN ?", []string{airesponder.AIUsername, chatbot.ChatbotUsername, requestingUsername}).
+		Find(&allUsers)
 	if result.Error != nil {
 		return nil, result.Error
 	}

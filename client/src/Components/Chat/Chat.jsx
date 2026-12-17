@@ -15,6 +15,7 @@ import {
   InputGroup,
   InputRightElement,
   Button,
+  IconButton,
   Input,
   Tabs,
   TabList,
@@ -23,10 +24,14 @@ import {
   TabPanel,
   VStack,
   Text,
+  Avatar,
 } from '@chakra-ui/react';
+import { ArrowBackIcon } from '@chakra-ui/icons';
 
 import ChatHistory from './ChatHistory';
 import ContactList from './ContactList';
+
+const AI_USERNAME = 'AIAssistant';
 
 class Chat extends Component {
   constructor(props) {
@@ -264,7 +269,19 @@ onSubmit = async e => {
   };
 
   renderContactList = contacts => {
-    const renderContactList = ContactList(contacts, this.sendMessageTo, this.state.selectedContact);
+    // contacts can contain duplicate usernames (e.g. repeated activity pings);
+    // keep only the most recent entry per username so the list stays tidy.
+    const uniqueContacts = Array.from(
+      contacts.reduce((byUsername, c) => {
+        const existing = byUsername.get(c.username);
+        if (!existing || existing.last_activity < c.last_activity) {
+          byUsername.set(c.username, c);
+        }
+        return byUsername;
+      }, new Map()).values()
+    );
+
+    const renderContactList = ContactList(uniqueContacts, this.sendMessageTo, this.state.selectedContact);
 
     this.setState({ renderContactList });
   };
@@ -276,47 +293,82 @@ onSubmit = async e => {
     });
   };
 
+  // collapse consecutive same user+action entries (e.g. repeated logins) so
+  // the activity feed doesn't get drowned out by noise
+  formatActivities = activities => {
+    const consolidated = [];
+    activities.forEach(activity => {
+      const last = consolidated[consolidated.length - 1];
+      if (last && last.username === activity.username && last.action === activity.action) {
+        last.count += 1;
+        last.timestamp = Math.max(last.timestamp, activity.timestamp);
+      } else {
+        consolidated.push({ ...activity, count: 1 });
+      }
+    });
+    return consolidated;
+  };
+
 render() {
   return (
     <Box bg="gray.900" color="white" minHeight="100vh" p={5}>
       <Flex justify="space-between" align="center" mb={4}>
-        <Text color="purple.300" fontWeight="bold">
-          {this.state.username}
-        </Text>
+        <Flex align="center" gap={2}>
+          <Avatar size="sm" name={this.state.username} bg="purple.500" />
+          <Text color="purple.300" fontWeight="bold" fontSize="lg">
+            {this.state.username}
+          </Text>
+        </Flex>
       </Flex>
 
-      <Container paddingBottom={2} maxW="container.lg" px={0}>
-        <Box>
-          <FormControl isInvalid={this.state.isInvalid}>
-            <InputGroup size="md">
-              <Input
-                variant="flushed"
-                type="text"
-                placeholder="Add Contact"
-                name="contact"
-                value={this.state.contact}
-                onChange={this.onChange}
-              />
-              <InputRightElement width="6rem">
-                <Button
-                  colorScheme={'purple'}
-                  h="2rem"
-                  size="lg"
-                  variant="solid"
-                  type="submit"
-                  onClick={this.addContact}
-                >
-                  Add
-                </Button>
-              </InputRightElement>
-            </InputGroup>
-            {!this.state.isContactInvalid ? (
-              ''
-            ) : (
-              <FormErrorMessage>contact does not exist</FormErrorMessage>
-            )}
-          </FormControl>
-        </Box>
+      <Container paddingBottom={4} maxW="container.lg" px={0}>
+        <Flex gap={2} align="stretch">
+          <Box bg="gray.800" borderRadius="xl" p={3} flex="1">
+            <FormControl isInvalid={this.state.isInvalid}>
+              <InputGroup size="md">
+                <Input
+                  variant="filled"
+                  bg="gray.700"
+                  border="none"
+                  borderRadius="lg"
+                  _placeholder={{ color: 'gray.400' }}
+                  type="text"
+                  placeholder="Add Contact"
+                  name="contact"
+                  value={this.state.contact}
+                  onChange={this.onChange}
+                />
+                <InputRightElement width="6rem">
+                  <Button
+                    colorScheme={'purple'}
+                    h="2rem"
+                    size="sm"
+                    mr={1}
+                    variant="solid"
+                    type="submit"
+                    onClick={this.addContact}
+                  >
+                    Add
+                  </Button>
+                </InputRightElement>
+              </InputGroup>
+              {!this.state.isContactInvalid ? (
+                ''
+              ) : (
+                <FormErrorMessage>contact does not exist</FormErrorMessage>
+              )}
+            </FormControl>
+          </Box>
+          <Button
+            colorScheme="teal"
+            borderRadius="xl"
+            px={6}
+            flexShrink={0}
+            onClick={() => this.sendMessageTo(AI_USERNAME)}
+          >
+            Chat with AI
+          </Button>
+        </Flex>
       </Container>
 
       <Tabs colorScheme="purple">
@@ -335,6 +387,7 @@ render() {
                 bg="gray.800"
                 borderRightWidth={1}
                 borderColor="gray.700"
+                p={2}
                 display={{ base: this.state.to ? 'none' : 'block', md: 'block' }}
               >
                 {this.state.renderContactList}
@@ -346,6 +399,30 @@ render() {
                 bg="gray.800"
                 display={{ base: this.state.to ? 'flex' : 'none', md: 'flex' }}
               >
+                {this.state.to !== '' && (
+                  <Flex
+                    align="center"
+                    gap={2}
+                    px={4}
+                    py={3}
+                    bg="gray.700"
+                    borderBottomWidth={1}
+                    borderColor="gray.700"
+                  >
+                    <IconButton
+                      aria-label="Back to contacts"
+                      icon={<ArrowBackIcon />}
+                      size="sm"
+                      variant="ghost"
+                      display={{ base: 'inline-flex', md: 'none' }}
+                      onClick={() => this.setState({ to: '' })}
+                    />
+                    <Avatar size="sm" name={this.state.to} bg="purple.600" />
+                    <Text fontWeight="bold" fontSize="md">
+                      {this.state.to}
+                    </Text>
+                  </Flex>
+                )}
                 <Box
                   flex="1"
                   padding={2}
@@ -406,17 +483,38 @@ render() {
             </Flex>
           </TabPanel>
           <TabPanel>
-            <VStack spacing={4} align="stretch">
-              {this.state.activities.map((activity, index) => (
-                <Box key={index} p={4} bg="gray.800" borderRadius="lg">
-                  <Text>{activity.username}</Text>
-                  <Text>{activity.action}</Text>
-                  <Text fontSize="sm" color="gray.400">
-                    {new Date(activity.timestamp * 1000).toLocaleString()}
-                  </Text>
-                  <Text>{activity.details}</Text>
-                </Box>
-              ))}
+            <VStack spacing={3} align="stretch">
+              {this.formatActivities(this.state.activities).map((activity, index) => {
+                const dotColor =
+                  activity.action === 'login'
+                    ? 'green.400'
+                    : activity.action === 'log out'
+                    ? 'red.400'
+                    : 'purple.400';
+
+                return (
+                  <Flex key={index} align="center" textAlign="left" gap={3} p={3} bg="gray.800" borderRadius="lg">
+                    <Box w={2} h={2} borderRadius="full" bg={dotColor} flexShrink={0} />
+                    <Box flex="1">
+                      <Text fontSize="sm">
+                        <Text as="span" fontWeight="semibold">
+                          {activity.username}
+                        </Text>{' '}
+                        {activity.action}
+                        {activity.count > 1 && (
+                          <Text as="span" color="gray.400">
+                            {' '}
+                            ×{activity.count}
+                          </Text>
+                        )}
+                      </Text>
+                      <Text fontSize="xs" color="gray.400">
+                        {new Date(activity.timestamp * 1000).toLocaleString()}
+                      </Text>
+                    </Box>
+                  </Flex>
+                );
+              })}
             </VStack>
           </TabPanel>
         </TabPanels>

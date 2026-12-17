@@ -17,10 +17,11 @@ func init() {
 }
 
 func ConnectToRedis() {
-
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error load .env file")
+	// godotenv.Load() only finds a local .env file; it's missing (and that's
+	// fine) when env vars are already injected by the environment, e.g. via
+	// docker-compose's env_file/environment.
+	if err := godotenv.Load(); err != nil {
+		log.Println("No .env file found, reading configuration from the environment")
 	}
 
 	redisAddress := os.Getenv("REDIS_ADDRESS")
@@ -33,7 +34,7 @@ func ConnectToRedis() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	_, err = rdb.Ping(ctx).Result()
+	_, err := rdb.Ping(ctx).Result()
 	if err != nil {
 		log.Println("Error connecting to Redis:", err)
 		return

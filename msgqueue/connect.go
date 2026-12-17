@@ -17,9 +17,11 @@ var (
 
 func ConnectoRabbitMQ() {
 	log.Println("Inside ConnectToRabbitMQ")
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error loading .env files")
+	// godotenv.Load() only finds a local .env file; it's missing (and that's
+	// fine) when env vars are already injected by the environment, e.g. via
+	// docker-compose's env_file/environment.
+	if err := godotenv.Load(); err != nil {
+		log.Println("No .env file found, reading configuration from the environment")
 	}
 
 	amqpServerURL := os.Getenv("AMQP_SERVER_URL")

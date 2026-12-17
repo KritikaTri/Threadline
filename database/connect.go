@@ -16,9 +16,11 @@ var DB *gorm.DB
 var RedisClient *redis.Client
 
 func Connect() {
-	err := godotenv.Load()
-	if err != nil {
-		log.Fatal("Error load .env file")
+	// godotenv.Load() only finds a local .env file; it's missing (and that's
+	// fine) when env vars are already injected by the environment, e.g. via
+	// docker-compose's env_file/environment.
+	if err := godotenv.Load(); err != nil {
+		log.Println("No .env file found, reading configuration from the environment")
 	}
 	dsn := os.Getenv("DSN")
 
