@@ -1,0 +1,156 @@
+# go-app: the single Go binary that runs the HTTP API (3000), the websocket
+# server (3001) and the two Kafka consumers, all in one process (see
+# main.go). One Deployment is enough; scale with `kubectl scale`.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: go-app
+  labels:
+    app: go-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: go-app
+  template:
+    metadata:
+      labels:
+        app: go-app
+    spec:
+      enableServiceLinks: false
+      # Kafka/Postgres/etc. take a few seconds to accept connections. The
+      # app itself doesn't retry forever, so wait for TCP to be reachable
+      # first instead of relying on CrashLoopBackOff to eventually succeed.
+      initContainers:
+        - name: wait-for-dependencies
+          image: busybox:1.36
+          command:
+            - sh
+            - -c
+            - |
+              until nc -z postgres 5432; do echo "waiting for postgres"; sleep 2; done
+              until nc -z redis 6379; do echo "waiting for redis"; sleep 2; done
+              until nc -z rabbitmq 5672; do echo "waiting for rabbitmq"; sleep 2; done
+              until nc -z weaviate 8080; do echo "waiting for weaviate"; sleep 2; done
+              until nc -z kafka 29092; do echo "waiting for kafka"; sleep 2; done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 100m
+              memory: 32Mi
+      containers:
+        - name: go-app
+          image: threadline/go-app:dev
+          ports:
+            - name: http
+              containerPort: 3000
+            - name: ws
+              containerPort: 3001
+          envFrom:
+            # LLM_PROVIDER, GROQ_MODEL, GEMINI_MODEL, GEMINI_EMBED_MODEL,
+            # AWS_REGION, S3_BUCKET_NAME - non-secret, environment-specific.
+            - configMapRef:
+                name: threadline-config
+          env:
+            # --- Postgres: built into a DSN via k8s env expansion ---
+            - name: POSTGRES_HOST
+              value: "postgres"
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              value: "postgres"
+            - name: POSTGRES_USER
+              value: "postgres"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: threadline-secrets
+                  key: POSTGRES_PASSWORD
+            - name: DSN
+              value: "host=$(POSTGRES_HOST) user=$(POSTGRES_USER) password=$(POSTGRES_PASSWORD) dbname=$(POSTGRES_DB) port=$(POSTGRES_PORT) sslmode=disable"
+            # --- RabbitMQ: built into an AMQP URL the same way ---
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef:
+                  name: threadline-secrets
+                  key: RABBITMQ_USER
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: threadline-secrets
+                  key: RABBITMQ_PASSWORD
+            - name: AMQP_SERVER_URL
+              value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672/"
+            # --- Everything else is just a Service DNS name ---
+            - name: REDIS_ADDRESS
+              value: "redis:6379"
+            - name: WEAVIATE_BASE_URL
+              value: "http://weaviate:8080"
+            - name: KAFKA_BROKERS
+              value: "kafka:29092"
+            # --- App secrets ---
+            - name: SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: threadline-secrets
+                  key: SECRET
+            - name: BOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: threadline-secrets
+                  key: BOT_PASSWORD
+            - name: AI_RESPONDER_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: threadline-secrets
+                  key: AI_RESPONDER_PASSWORD
+            - name: GROQ_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: threadline-secrets
+                  key: GROQ_API_KEY
+                  optional: true
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: threadline-secrets
+                  key: GEMINI_API_KEY
+                  optional: true
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: go-app
+  labels:
+    app: go-app
+spec:
+  selector:
+    app: go-app
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+    - name: ws
+      port: 3001
+      targetPort: ws

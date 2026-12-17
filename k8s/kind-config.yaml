@@ -1,0 +1,10 @@
+# kind cluster used for local learning/dev. 1 control-plane + 2 workers so
+# Deployments with multiple replicas actually land on different nodes.
+# Create with: kind create cluster --config k8s/kind-config.yaml
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: threadline
+nodes:
+  - role: control-plane
+  - role: worker
+  - role: worker

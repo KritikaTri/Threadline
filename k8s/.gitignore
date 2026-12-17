@@ -1,0 +1,3 @@
+# Real secrets never get committed; only the .example file (with
+# change-me placeholders) is tracked.
+overlays/*/secrets.env
